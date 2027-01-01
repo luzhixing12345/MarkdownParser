@@ -4,6 +4,44 @@ import os
 
 
 class TestMyMdParser(unittest.TestCase):
+    def test_code_group(self):
+        md = """::: code-group
+
+```bash [Linux]
+sudo apt install git
+```
+
+```bash [macOS]
+brew install git
+```
+
+```powershell [Windows]
+winget install --id Git.Git
+```
+
+:::
+after"""
+        self.assertEqual(
+            MarkdownParser.parse(md),
+            "<div class='markdown-body'><div class=\"code-group\">"
+            '<details open><summary>Linux</summary><pre class="language-bash"><code>sudo apt install git</code></pre></details>'
+            '<details><summary>macOS</summary><pre class="language-bash"><code>brew install git</code></pre></details>'
+            '<details><summary>Windows</summary><pre class="language-powershell"><code>winget install --id Git.Git</code></pre></details>'
+            '</div><p>after</p></div>',
+        )
+
+    def test_code_group_labels_and_literal_marker(self):
+        md = '::: code-group\n```py{1} [A & B]\n:::\n```\n```js\na < b\n```\n:::'
+        output = MarkdownParser.parse(md)
+        self.assertIn('<summary>A &amp; B</summary><pre class="language-py"><code>:::</code>', output)
+        self.assertIn('<summary>js</summary><pre class="language-js"><code>a &lt; b</code>', output)
+
+    def test_invalid_code_group(self):
+        for suffix in ("", "\nmore text\n:::", "\n\nmore text"):
+            output = MarkdownParser.parse("::: code-group\n```py\nx\n```" + suffix)
+            self.assertIn("<p>::: code-group</p>", output)
+            self.assertIn('<pre class="language-py"><code>x</code></pre>', output)
+
     def test_parse_heading(self):
         self.maxDiff = None
         

@@ -135,6 +135,26 @@ python generate.py <FILE_NAME>
   </script>
   ```
 
+## 代码组
+
+用 `::: code-group` 和 `:::` 包住多个代码段，可以把不同平台的示例放在一起。方括号里的文字作为标题，省略时显示语言名。
+
+~~~~markdown
+::: code-group
+
+```bash [Linux]
+sudo apt install git
+```
+
+```bash [macOS]
+brew install git
+```
+
+:::
+~~~~
+
+生成的 `<div class="code-group">` 使用原生 `<details>` 和 `<summary>`，默认展开第一段，点击各段标题即可展开或收起。组内仅支持代码段和空行。
+
 ## 实现思路
 
 [Markdown解析器的代码实现](https://www.bilibili.com/video/BV1LA411X7X3)
