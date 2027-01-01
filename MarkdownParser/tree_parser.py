@@ -140,6 +140,9 @@ class CodeBlockOptimizer(Optimizer):
         self.target_block_names = ["CodeBlock"]
 
     def __call__(self, root: Block):
+        if isinstance(root, CodeGroupBlock):
+            # 组内的代码段已经合并过, 不再把相邻代码段当作起止标记
+            return
         active_codeblock = None
         restore_text = False
         new_sub_blocks = []
@@ -185,6 +188,55 @@ class CodeBlockOptimizer(Optimizer):
         root.sub_blocks = new_sub_blocks
 
 
+class CodeGroupBlock(Block):
+    def add_block(self, block):
+        language = block.input["language"]
+        label = re.search(r"\[([^\]]+)\]$", language)
+        if label:
+            language = language[:label.start()].rstrip() or "UNKNOWN"
+        block.input["language"] = html.escape(language)
+        block.input["label"] = label.group(1) if label else language
+        super().add_block(block)
+
+    def to_html(self):
+        content = []
+        for i, block in enumerate(self.sub_blocks):
+            opened = " open" if i == 0 else ""
+            label = html.escape(block.input["label"])
+            content.append(f"<details{opened}><summary>{label}</summary>{block.to_html()}</details>")
+        return '<div class="code-group">' + "".join(content) + "</div>"
+
+
+class CodeGroupOptimizer(Optimizer):
+    # 在代码段合并后识别分组, 避免将代码里的 ::: 当成结束标记
+    def __call__(self, root: Block):
+        blocks = root.sub_blocks
+        if len(blocks) < 3:
+            return
+        result = []
+        i = 0
+        while i < len(blocks):
+            block = blocks[i]
+            if isinstance(block, TextBlock) and block.input["word"] == "::: code-group":
+                j = i + 1
+                members = []
+                while j < len(blocks) and blocks[j].block_name in ("CodeBlock", "EmptyBlock"):
+                    if blocks[j].block_name == "CodeBlock":
+                        members.append(blocks[j])
+                    j += 1
+                if (members and j < len(blocks) and isinstance(blocks[j], TextBlock)
+                        and blocks[j].input["word"] == ":::"):
+                    group = CodeGroupBlock()
+                    for member in members:
+                        group.add_block(member)
+                    result.append(group)
+                    i = j + 1
+                    continue
+            result.append(block)
+            i += 1
+        root.sub_blocks = result
+
+
 class HierarchyEliminate(Optimizer):
     # 消除多余EmptyBlock
     # 消除Hierarchy标签,调整UList OList对齐关系
@@ -195,6 +247,7 @@ class HierarchyEliminate(Optimizer):
 
         self.interrupt_block_names = [
             "CodeBlock",
+            "CodeGroupBlock",
             "HashHeaderBlock",
             "TableBlock",
             "QuoteBlock",
@@ -552,6 +605,7 @@ def build_tree_parser():
     tree_parser = TreeParser()
 
     tree_parser.register(CodeBlockOptimizer(), 105)
+    tree_parser.register(CodeGroupOptimizer(), 104)
     tree_parser.register(HierarchyMerge(), 100)
     tree_parser.register(QuoteBlockMerge(), 95)
     tree_parser.register(HierarchyEliminate(), 90)
